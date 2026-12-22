@@ -85,6 +85,12 @@ def main():
     clear_screen()
     console.print(Panel.fit("[bold cyan]AI STUDY CONCIERGE[/bold cyan]"))
 
+    # Use GEMINI_API_KEY from .env if it is there; otherwise just ask for it.
+    if not tools.has_api_key():
+        console.print("[yellow]No GEMINI_API_KEY found in your .env file.[/yellow]")
+        console.print("[dim]Get a free key from https://aistudio.google.com/app/apikey[/dim]")
+        tools.set_api_key(console.input("Paste your Gemini API key: ").strip())
+
     try:
         tools.ensure_api_key()
     except tools.StudyFlowError as exc:
