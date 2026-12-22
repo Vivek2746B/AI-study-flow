@@ -53,25 +53,37 @@ cd AI-study-flow
 pip install -r requirements.txt
 ```
 
-Create a file named `.env` in the project folder:
-
-```text
-GEMINI_API_KEY=your_key_here
-```
-
-A free key comes from [Google AI Studio](https://aistudio.google.com/).
-
 **Streamlit app (the main front end):**
 
 ```bash
-streamlit run app.py
+python -m streamlit run app.py
 ```
+
+Then open `http://localhost:8501` and **paste your Gemini API key into the box
+in the sidebar**. That is all the setup there is. A free key comes from
+[Google AI Studio](https://aistudio.google.com/app/apikey).
 
 **Terminal version, same flow:**
 
 ```bash
 python main.py
 ```
+
+It asks for the key on startup if one is not already configured.
+
+### Where the key can come from
+
+The app looks in this order and uses the first one it finds:
+
+| Source | When to use it |
+|---|---|
+| The sidebar box | Normal use, and anyone trying your deployed app |
+| `.streamlit/secrets.toml` | Deployed on Streamlit Community Cloud |
+| `GEMINI_API_KEY` in a `.env` file | So you are not retyping it while developing |
+
+A key typed into the sidebar is held only for that browser session and is never
+written to disk. Requests are billed to whichever key is in use, so if you share
+the app, each person should bring their own.
 
 ## Project Structure
 
@@ -82,7 +94,7 @@ AI-study-flow/
 |- tools.py           # The engine: sources, prompts, levels, validation
 |- check_models.py    # Helper: lists the Gemini models your key can use
 |- requirements.txt
-|- .env               # Your API key, not committed
+|- .env               # Optional API key for development, not committed
 `- sessions/          # One JSON file per study session, not committed
 ```
 
