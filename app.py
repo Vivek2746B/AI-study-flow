@@ -34,15 +34,20 @@ def init_state():
         "quiz_attempts": 0,
         "best_score": None,
         "error": None,
+        "api_key": "",
     }
     for key, value in defaults.items():
         st.session_state.setdefault(key, value)
 
 
 def reset_all():
+    """Clear the session but keep the API key the user typed in."""
+    saved_key = st.session_state.get("api_key", "")
     for key in list(st.session_state.keys()):
         del st.session_state[key]
     init_state()
+    st.session_state.api_key = saved_key
+    tools.set_api_key(saved_key)
 
 
 init_state()
@@ -52,6 +57,57 @@ st.caption(
     "Upload a PDF or pick a topic. It tests you first, then teaches you at "
     "the level you actually turned out to be."
 )
+
+# ----------------------------------------------------------- API key
+
+def api_key_sidebar():
+    """
+    Let the user paste their own Gemini key.
+
+    Order of preference: what they type here, then Streamlit secrets (used when
+    this is deployed), then a GEMINI_API_KEY in a .env file. Typing a key is
+    enough on its own, so no .env file is needed to run the app.
+    """
+    secret_key = ""
+    try:
+        secret_key = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        secret_key = ""
+
+    with st.sidebar:
+        st.header("Gemini API key")
+
+        typed = st.text_input(
+            "Paste your key",
+            value=st.session_state.api_key,
+            type="password",
+            placeholder="AIza...",
+            help="Kept only for this browser session. It is never saved to disk.",
+        )
+        st.session_state.api_key = typed
+
+        tools.set_api_key(typed or secret_key)
+
+        if typed:
+            st.success("Using the key you entered.")
+        elif secret_key:
+            st.info("Using the key from this app's secrets.")
+        elif tools.has_api_key():
+            st.info("Using GEMINI_API_KEY from your .env file.")
+        else:
+            st.warning("No key yet. Paste one above to start.")
+
+        st.markdown(
+            "Get a free key from "
+            "[Google AI Studio](https://aistudio.google.com/app/apikey)."
+        )
+        st.caption(
+            "Requests are billed to whichever key is in use, so if you are "
+            "sharing this app, each person should bring their own."
+        )
+
+
+api_key_sidebar()
 
 # Progress across the three stages.
 current = STAGES.index(st.session_state.stage)
@@ -95,7 +151,14 @@ if st.session_state.stage == "source":
         "move it up or down."
     )
 
-    if st.button("Build my diagnostic", type="primary", use_container_width=True):
+    ready = tools.has_api_key()
+    if not ready:
+        st.warning(
+            "Add your Gemini API key in the sidebar on the left before starting."
+        )
+
+    if st.button("Build my diagnostic", type="primary",
+                 use_container_width=True, disabled=not ready):
         try:
             with st.spinner("Reading the material..."):
                 if source_type == "Upload a PDF":
