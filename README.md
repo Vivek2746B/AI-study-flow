@@ -1,86 +1,119 @@
-# 🎓 AI Study Concierge: Your Personalized Learning Agent
+<div align="center">
 
-**A Capstone Project for the Google 5-Day AI Agents Intensive Course.**
+<h1>AI Study Concierge</h1>
 
-## 📖 Project Overview
+<p>Upload your notes. It tests you first, then teaches you at the level you actually turned out to be.</p>
 
-The **AI Study Concierge** is an intelligent CLI agent designed to transform passive reading into active learning. Instead of just summarizing text, this agent acts as a personalized tutor. It digests complex topics from Wikipedia, direct questions, or PDF notes and automatically generates a structured study package tailored to your specific knowledge level.
+<p>
+  <img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" />
+  <img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=flat-square&logo=streamlit&logoColor=white" />
+  <img src="https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white" />
+  <img src="https://img.shields.io/badge/Rich-000000?style=flat-square&logo=gnubash&logoColor=white" />
+</p>
 
-Unlike basic chatbots, this agent employs an **agentic workflow** to route tasks, enforce structured JSON outputs, and provide "smart explanations" for quiz answers, simulating a real tutoring experience.
+</div>
 
-## ✨ Key Features
+---
 
-* **🤖 Agentic Workflow (Router):** Intelligently selects the correct data source tool—fetching live info from Wikipedia, processing local PDFs, or answering direct questions via the LLM.
-* **🧠 Context Engineering:** Dynamic difficulty adjustment. The agent modifies its output style (vocabulary, depth, complexity) based on the user's selected level:
-    * *Beginner:* Simple, analogy-heavy explanations.
-    * *Intermediate:* Balanced structure.
-    * *Advanced:* Technical, concise, and dense.
-* **⚡ Smart Quiz Feedback:** It doesn't just say "Correct" or "Wrong." It provides a **reasoned explanation** for every answer, reinforcing learning immediately.
-* **🎨 Professional CLI UI:** Built with the `Rich` library for a beautiful, terminal-based user experience featuring panels, colors, and markdown rendering.
-* **💾 Observability & Structured Data:** All AI outputs are forced into a strict JSON schema and saved locally (`last_topic_output.json`), proving the agent's ability to handle structured data pipelines.
+## The Idea
 
-## 🛠️ Tech Stack
+Most study tools summarise a topic and hand you the same flashcards regardless
+of what you already know. This one checks first.
 
-* **Core Logic:** Python
-* **AI Model:** Google Gemini 2.5 Flash (via `google-generativeai`)
-* **Knowledge Retrieval:** `wikipedia` API, `pypdf`
-* **User Interface:** `rich` (for terminal formatting)
-* **Environment Management:** `python-dotenv`
+1. **Give it material** - a PDF of your notes, a Wikipedia topic, or just a question.
+2. **Say how well you know it** - beginner, intermediate or advanced. A starting guess.
+3. **Sit a 5 question diagnostic** built from that exact material.
+4. **It works out your real level** from how you did, not from what you claimed.
+5. **The study pack adapts.** Score well and the explanations get lean and
+   technical, because you clearly do not need the groundwork. Struggle, and you
+   get first principles, analogies and more worked detail. Either way, the pack
+   spends its space on the concepts you got **wrong**.
+6. **Flashcards, then a final quiz** - fresh questions, not the diagnostic
+   again, weighted towards your weak spots.
+7. **Reattempt the quiz** as often as you like. Your best score is kept.
 
-## 🚀 Installation & Setup
+## How the Level Is Decided
 
-1.  **Clone the Repository**
+Your chosen difficulty sets the starting point. The diagnostic then moves it:
 
-    ```bash
-    git clone https://github.com/Vivek2746B/AI-study-flow.git
-    cd ai-study-concierge
-    ```
+| Diagnostic score | Effect |
+|---|---|
+| 4-5 out of 5 | One level up - concise, technical, no basics |
+| 2-3 out of 5 | Stays where you put it |
+| 0-1 out of 5 | One level down - first principles and analogies |
 
-2.  **Install Dependencies**
+The concepts you missed are passed into the next prompt by name, so the
+summary, flashcards and final quiz all lean towards them.
 
-    ```bash
-    pip install -r requirements.txt
-    ```
+## Run It
 
-3.  **Configure API Key**
+```bash
+git clone https://github.com/Vivek2746B/AI-study-flow.git
+cd AI-study-flow
+pip install -r requirements.txt
+```
 
-    * Get your free API Key from [Google AI Studio](https://aistudio.google.com/).
-    * Create a file named `.env` in the root folder.
-    * Add your key:
-        ```text
-        GEMINI_API_KEY=your_api_key_here
-        ```
-
-## 🎮 How to Use
-
-1.  **Run the Agent:**
-
-    ```bash
-    python main.py
-    ```
-
-2.  **Select Your Source:**
-
-    * Option 1: Search for a broad topic (e.g., "Machine Learning").
-    * Option 2: Ask a specific question (e.g., "Explain Quantum Entanglement").
-    * Option 3: Upload a PDF (provide the file path to your notes).
-
-3.  **Choose Difficulty:**
-
-    * Type `beginner`, `intermediate`, or `advanced`.
-
-4.  **Start Studying:**
-
-    * **Read Summary:** Get a tailored overview of the topic.
-    * **Flashcards:** Flip through key terms in the terminal.
-    * **Take Quiz:** Test your knowledge and get instant AI feedback.
-
-## 📂 Project Structure
+Create a file named `.env` in the project folder:
 
 ```text
-ai-study-concierge/
-├── main.py                 # The User Interface (CLI & Menu Logic)
-├── tools.py                # The "Brain" (API calls, PDF reading, Prompts)
-├── requirements.txt        # List of python libraries
-├── .env                    # API Key storage (not shared)
-└── last_topic_output.json  # Auto-generated study data (Logs)
+GEMINI_API_KEY=your_key_here
+```
+
+A free key comes from [Google AI Studio](https://aistudio.google.com/).
+
+**Streamlit app (the main front end):**
+
+```bash
+streamlit run app.py
+```
+
+**Terminal version, same flow:**
+
+```bash
+python main.py
+```
+
+## Project Structure
+
+```text
+AI-study-flow/
+|- app.py             # Streamlit front end
+|- main.py            # Terminal front end, same flow
+|- tools.py           # The engine: sources, prompts, levels, validation
+|- check_models.py    # Helper: lists the Gemini models your key can use
+|- requirements.txt
+|- .env               # Your API key, not committed
+`- sessions/          # One JSON file per study session, not committed
+```
+
+## Notes on the Engine
+
+- **Real JSON, not scraped text.** Every model call sets
+  `response_mime_type: application/json`, so the response is parsed directly
+  rather than having code fences stripped off a string.
+- **One retry, then a clear error.** A malformed or incomplete response is
+  retried once before the app gives up, and the failure is explained rather
+  than raising a `KeyError` deep in the UI.
+- **Answers are matched loosely.** `A) Paris`, `Paris` and `a. paris` all count
+  as the same answer, so the quiz does not mark everything wrong when the model
+  leaves the letter prefix off.
+- **Malformed questions are dropped** before they reach the screen, so a single
+  bad item never takes down the quiz.
+- **Scanned PDFs are rejected politely.** If almost no text comes out, it says
+  so instead of generating a study pack from nothing.
+
+## Known Limitations
+
+- Scanned or image-only PDFs are not supported. There is no OCR step.
+- Source material is capped at 15,000 characters, so only the start of a long
+  PDF is used.
+- Flashcards are shown in a fixed order. There is no spaced repetition yet.
+- Sessions are saved to disk but nothing reads them back in.
+
+---
+
+<div align="center">
+
+Built by <a href="https://github.com/Vivek2746B">Vivek S Nair</a>
+
+</div>
