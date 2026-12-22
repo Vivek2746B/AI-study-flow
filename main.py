@@ -1,122 +1,191 @@
-import tools
+"""
+main.py - terminal version of AI Study Concierge.
+
+Same flow as the Streamlit app (app.py), which is the main front end:
+source -> difficulty -> 5 question diagnostic -> study pack -> final quiz.
+"""
+
 import os
-import time
+import sys
+
 from rich.console import Console
 from rich.panel import Panel
 from rich.markdown import Markdown
 
-# Initialize Rich Console
+import tools
+
 console = Console()
 
+
 def clear_screen():
-    os.system('cls' if os.name == 'nt' else 'clear')
+    os.system("cls" if os.name == "nt" else "clear")
+
+
+def ask_choice(prompt, valid):
+    """Keep asking until the answer is one of `valid`."""
+    while True:
+        answer = console.input(prompt).strip().lower()
+        if answer in valid:
+            return answer
+        console.print("[red]Please enter one of: " + ", ".join(valid) + "[/red]")
+
+
+def run_quiz(questions, title):
+    """Ask a set of questions and return (score, weak concepts, strong concepts)."""
+    console.print(Panel("[bold]" + title + "[/bold]"))
+    score = 0
+    weak, strong = [], []
+
+    for index, question in enumerate(questions, 1):
+        console.print("\n[bold]Q" + str(index) + ": " + question["question"] + "[/bold]")
+        for number, option in enumerate(question["options"], 1):
+            console.print("  " + str(number) + ". " + option)
+
+        valid = [str(n) for n in range(1, len(question["options"]) + 1)]
+        picked = ask_choice("\nYour answer (1-" + str(len(question["options"])) + "): ", valid)
+        given = question["options"][int(picked) - 1]
+
+        concept = question.get("concept") or question["question"]
+        if tools.answer_matches(given, question["correct_answer"]):
+            console.print("[bold green]Correct.[/bold green]")
+            score += 1
+            strong.append(concept)
+        else:
+            console.print("[bold red]Not quite.[/bold red] The answer was: "
+                          + question["correct_answer"])
+            weak.append(concept)
+
+        console.print("[italic cyan]" + question["explanation"] + "[/italic cyan]")
+
+    return score, weak, strong
+
+
+def choose_source():
+    """Option 3 is the PDF reader, which was written but never wired up before."""
+    console.print("\n[bold yellow]Where should the material come from?[/bold yellow]")
+    console.print("1. Search a topic on Wikipedia")
+    console.print("2. Ask a question")
+    console.print("3. Read one of your PDFs")
+
+    choice = ask_choice("\n> ", ["1", "2", "3"])
+
+    if choice == "1":
+        topic = console.input("Topic: ").strip()
+        return tools.fetch_wikipedia_content(topic), topic
+
+    if choice == "2":
+        question = console.input("Question: ").strip()
+        return tools.fetch_gemini_content(question), question
+
+    path = console.input("Path to the PDF: ").strip().strip('"').strip("'")
+    return tools.read_pdf_content(path), os.path.basename(path)
+
 
 def main():
     clear_screen()
-    console.print(Panel.fit("[bold cyan]🎓 AI STUDY CONCIERGE: Activated[/bold cyan]"))
-    
-    # --- Step 1: Input ---
-    console.print("\n[bold yellow]Select Source:[/bold yellow]")
-    console.print("1. Search Topic (Wikipedia)")
-    console.print("2. Ask a Question (Gemini AI)")
-    
-    
-    choice = console.input("\n> ")
-    
-    raw_content = ""
-    
-    if choice == "1":
-        topic = console.input("Enter Topic Name: ")
-        raw_content = tools.fetch_wikipedia_content(topic)
-        
-    elif choice == "2":
-        question = console.input("Enter your Question: ")
-        raw_content = tools.fetch_gemini_content(question)
+    console.print(Panel.fit("[bold cyan]AI STUDY CONCIERGE[/bold cyan]"))
 
-   
-    
-    else:
-        console.print("[bold red]❌ Invalid choice.[/bold red]")
-        return
+    try:
+        tools.ensure_api_key()
+    except tools.StudyFlowError as exc:
+        console.print("[bold red]" + str(exc) + "[/bold red]")
+        sys.exit(1)
 
-    if not raw_content:
-        console.print("[bold red]❌ Failed to get content. Exiting.[/bold red]")
-        return
+    try:
+        content, label = choose_source()
+    except tools.StudyFlowError as exc:
+        console.print("[bold red]" + str(exc) + "[/bold red]")
+        sys.exit(1)
 
-    # --- Step 2: Context ---
-    console.print("\n[bold yellow]How deep should we go?[/bold yellow]")
-    level = console.input("Type: [green]beginner[/green], [yellow]intermediate[/yellow], or [red]advanced[/red]\n> ").lower()
+    console.print("\n[bold yellow]How well do you know this already?[/bold yellow]")
+    chosen = ask_choice("beginner / intermediate / advanced: ", tools.LEVELS)
 
-    # --- Step 3: Agent Execution ---
-    console.print("\n[bold magenta]🧠 AI Agent is reading and generating your study pack...[/bold magenta]")
-    with console.status("[bold green]Working on it...[/bold green]", spinner="dots"):
-        study_data = tools.generate_study_material(raw_content, level)
+    try:
+        with console.status("[green]Writing five questions to see what you know..."):
+            diagnostic = tools.generate_diagnostic_quiz(content)
+    except tools.StudyFlowError as exc:
+        console.print("[bold red]" + str(exc) + "[/bold red]")
+        sys.exit(1)
 
-    if not study_data:
-        console.print("[bold red]❌ AI generation failed.[/bold red]")
-        return
+    clear_screen()
+    score, weak, strong = run_quiz(diagnostic, "Quick check: " + label)
+    total = len(diagnostic)
+    level = tools.resolve_level(chosen, score, total)
 
-    tools.save_results(study_data)
+    console.print("\n[bold yellow]Diagnostic: " + str(score) + "/" + str(total)
+                  + " - teaching at " + level + "[/bold yellow]")
 
-    # --- Step 4: The "Concierge" Experience ---
+    try:
+        with console.status("[green]Building a pack pitched at " + level + "..."):
+            pack = tools.generate_study_pack(content, level, weak, strong)
+    except tools.StudyFlowError as exc:
+        console.print("[bold red]" + str(exc) + "[/bold red]")
+        sys.exit(1)
+
+    saved = tools.save_results({
+        "source": label, "chosen_level": chosen,
+        "diagnostic_score": score, "resolved_level": level, "pack": pack,
+    })
+    if saved:
+        console.print("[dim]Saved to " + saved + "[/dim]")
+
+    best = None
     while True:
         clear_screen()
-        console.print(Panel(f"[bold blue]TOPIC: {study_data['topic_title']} ({level.upper()})[/bold blue]"))
-        console.print("1. [bold]Read Summary[/bold]")
-        console.print("2. [bold]View Flashcards[/bold]")
-        console.print("3. [bold]Take Quiz[/bold]")
+        console.print(Panel("[bold blue]" + pack["topic_title"]
+                            + "  (" + level + ")[/bold blue]"))
+        if pack["level_note"]:
+            console.print("[italic]" + pack["level_note"] + "[/italic]\n")
+
+        console.print("1. [bold]Read the summary[/bold]")
+        console.print("2. [bold]Flashcards[/bold]")
+        console.print("3. [bold]Final quiz[/bold]"
+                      + ("" if best is None else "   [dim]best " + str(best)
+                         + "/" + str(len(pack["quiz"])) + "[/dim]"))
         console.print("4. [bold red]Exit[/bold red]")
-        
-        action = console.input("\nChoose an activity (1-4): ")
+
+        action = ask_choice("\nChoose (1-4): ", ["1", "2", "3", "4"])
 
         if action == "1":
             clear_screen()
-            console.print(Panel("[bold]📝 SUMMARY[/bold]"))
-            # Render Markdown nicely
-            md = Markdown(study_data['summary'])
-            console.print(md)
+            console.print(Panel("[bold]SUMMARY[/bold]"))
+            console.print(Markdown(pack["summary"]))
             console.input("\n[dim]Press Enter to go back...[/dim]")
 
         elif action == "2":
-            for idx, card in enumerate(study_data['flashcards'], 1):
+            if not pack["flashcards"]:
+                console.print("[yellow]No flashcards came back for this topic.[/yellow]")
+                console.input("\n[dim]Press Enter...[/dim]")
+                continue
+            for index, card in enumerate(pack["flashcards"], 1):
                 clear_screen()
-                console.print(Panel(f"Card {idx}/{len(study_data['flashcards'])}"))
-                console.print(f"\n[bold cyan]FRONT:[/bold cyan] {card['front']}")
+                console.print(Panel("Card " + str(index) + "/"
+                                    + str(len(pack["flashcards"]))))
+                console.print("\n[bold cyan]FRONT:[/bold cyan] " + card["front"])
                 console.input("\n[dim][Press Enter to flip][/dim]")
-                console.print(f"\n[bold green]BACK: [/bold green] {card['back']}")
-                console.input("\n[dim][Press Enter for next card][/dim]")
+                console.print("\n[bold green]BACK:[/bold green] " + card["back"])
+                console.input("\n[dim][Press Enter for the next card][/dim]")
 
         elif action == "3":
-            score = 0
+            if not pack["quiz"]:
+                console.print("[yellow]No quiz questions came back.[/yellow]")
+                console.input("\n[dim]Press Enter...[/dim]")
+                continue
             clear_screen()
-            console.print(Panel("[bold]📝 QUIZ TIME[/bold]"))
-            
-            for idx, q in enumerate(study_data['quiz'], 1):
-                console.print(f"\n[bold]Q{idx}: {q['question']}[/bold]")
-                for opt in q['options']:
-                    console.print(opt)
-                
-                user_ans = console.input("\nYour Answer (A/B/C/D): ").upper()
-                correct_letter = q['correct_answer'][0].upper()
-                
-                if user_ans == correct_letter:
-                    console.print("[bold green]✅ Correct![/bold green]")
-                    # UPDATED: Show the explanation
-                    console.print(f"[italic cyan]💡 {q.get('explanation', 'No explanation provided.')}[/italic cyan]")
-                    score += 1
-                else:
-                    console.print(f"[bold red]❌ Wrong.[/bold red] The correct answer was: {q['correct_answer']}")
-                    # UPDATED: Show the explanation
-                    console.print(f"[italic cyan]💡 Explanation: {q.get('explanation', 'No explanation provided.')}[/italic cyan]")
-                
-                console.input("[dim]Press Enter for next question...[/dim]")
-            
-            console.print(f"\n[bold yellow]Final Score: {score}/{len(study_data['quiz'])}[/bold yellow]")
-            console.input("\n[dim]Press Enter to go back...[/dim]")
+            quiz_score, _, _ = run_quiz(pack["quiz"], "Final quiz")
+            best = quiz_score if best is None else max(best, quiz_score)
+            console.print("\n[bold yellow]Score: " + str(quiz_score) + "/"
+                          + str(len(pack["quiz"])) + "   best: " + str(best)
+                          + "/" + str(len(pack["quiz"])) + "[/bold yellow]")
+            console.input("\n[dim]Press Enter to go back. Pick 3 again to reattempt.[/dim]")
 
-        elif action == "4":
-            console.print("[bold green]Happy Studying! 👋[/bold green]")
+        else:
+            console.print("[bold green]Happy studying.[/bold green]")
             break
 
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        console.print("\n[dim]Stopped.[/dim]")
