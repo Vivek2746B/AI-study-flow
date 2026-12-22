@@ -30,14 +30,37 @@ class StudyFlowError(Exception):
     """Raised when something goes wrong that the user needs to see."""
 
 
+# A key supplied at runtime (typed into the app, or passed in by a script).
+# It takes priority over the environment, so the app works without a .env file.
+_RUNTIME_KEY = None
+
+
+def set_api_key(key):
+    """Store a key given at runtime. Pass None or "" to clear it."""
+    global _RUNTIME_KEY
+    _RUNTIME_KEY = (key or "").strip() or None
+    return _RUNTIME_KEY
+
+
+def get_api_key():
+    """The key in use: one given at runtime first, then the environment."""
+    return _RUNTIME_KEY or (os.getenv("GEMINI_API_KEY") or "").strip() or None
+
+
+def has_api_key():
+    """True when a key is available, without raising. Handy for the UI."""
+    return bool(get_api_key())
+
+
 def ensure_api_key():
     """Check the key before anything else, so failures are obvious."""
-    key = os.getenv("GEMINI_API_KEY")
+    key = get_api_key()
     if not key:
         raise StudyFlowError(
-            "GEMINI_API_KEY is not set. Create a file named .env next to this "
-            "script containing:\n\n    GEMINI_API_KEY=your_key_here\n\n"
-            "You can get a free key from https://aistudio.google.com/"
+            "No Gemini API key found. Either paste one into the box in the app, "
+            "or create a file named .env next to this script containing:\n\n"
+            "    GEMINI_API_KEY=your_key_here\n\n"
+            "A free key comes from https://aistudio.google.com/"
         )
     genai.configure(api_key=key)
     return key
